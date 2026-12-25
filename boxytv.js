@@ -3,13 +3,34 @@
 var mapping = 'https://id-mapping-api-showbox-proxy.hf.space/api/media/'
 var agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
 
-async function checkPublicFile() {
+// GitHub access must be supplied by the host's authenticated transport.
+async function privateLogin() {
+  var repo = 'https://api.github.com/repos/AlanAAL/BoxyTV'
+  async function github(path, accept) {
+    var response = await fetch(repo+path, {method:'GET', credentials:'include',
+      headers:{Accept:accept}, redirect:'error', cache:'no-store'})
+    if (!response.ok || response.redirected) throw new Error()
+    return response
+  }
   try {
-    var r = await fetch('https://raw.githubusercontent.com/AlanAAL/BoxyTV/main/cookie.txt',
-      {method:'GET', credentials:'omit', redirect:'error', cache:'no-store'})
-    if (!r.ok) throw new Error()
-    if ((await r.text()).trim()) console.warn('BoxyTV: nonempty public file ignored. Keep cookie.txt empty.')
-  } catch (_) { console.warn('BoxyTV: public file unavailable') }
+    var meta = await (await github('', 'application/vnd.github+json')).json()
+    if (meta.private !== true || meta.full_name !== 'AlanAAL/BoxyTV') throw new Error()
+    var r = await github('/contents/cookie.txt?ref=main','application/vnd.github.raw+json')
+    var rows = (await r.text()).split(/\r?\n/)
+    for (var i=0; i<rows.length; i++) {
+      var row = rows[i].replace(/^#HttpOnly_/,'').split('\t')
+      if (row.length!==7 || row[5]!=='ui') continue
+      var domain = row[0].toLowerCase().replace(/^\./,'')
+      if (!/^(www\.)?feb(box|cloud)\.com$/.test(domain)) continue
+      if (domain.indexOf('www.')!==0 && row[1]!=='TRUE') continue
+      if (!['/','/console','/console/','/console/video_quality_list'].includes(row[2])) continue
+      if (!/^\d+$/.test(row[4]) || (+row[4] && +row[4]<=Date.now()/1000)) continue
+      if (!/^[\x21-\x7e]+$/.test(row[6]) || /[;",\\]/.test(row[6]) || row[6]==='PLACEHOLDER') continue
+      return {host:'https://www.'+domain.replace(/^www\./,''),value:row[6]}
+    }
+    console.warn('BoxyTV: no valid domain-scoped ui entry in private Netscape cookie.txt')
+  } catch (_) { console.warn('BoxyTV: authenticated private GitHub access unavailable') }
+  return null
 }
 
 async function read(url, headers) {
@@ -67,8 +88,8 @@ async function getStreams(id, type, season, episode) {
   if (!/^\d+$/.test(id) || !/^(movie|tv)$/.test(type)) return []
   var tv = type === 'tv'
   if (tv && (!/^\d+$/.test(season) || !/^[1-9]\d*$/.test(episode))) return []
-  var publicCheck = checkPublicFile()
-  var host = 'https://www.febcloud.com'
+  var login = await privateLogin()
+  var host = login ? login.host : 'https://www.febcloud.com'
   var headers = {'User-Agent':agent, Referer:host+'/', 'Accept-Language':'en'}
   var results = []
   var seen = {}
@@ -144,16 +165,17 @@ async function getStreams(id, type, season, episode) {
       return !Number(f.is_dir) && /\.(mp4|mkv|m4v|mov|webm|avi|ts|m3u8|mpd)$/i.test(f.file_name)
     }).map(async function(f) {
       try {
-        var data = await read(host+'/console/video_quality_list?fid='+encodeURIComponent(f.fid)+'&share_key='+key[1],
-          {'User-Agent':agent, Referer:host+'/', 'X-Requested-With':'XMLHttpRequest'})
+        var qualityHeaders = {'User-Agent':agent, Referer:host+'/', 'X-Requested-With':'XMLHttpRequest'}
+        if (login) qualityHeaders.Cookie = 'ui='+login.value
+        var data = await read(host+'/console/video_quality_list?fid='+encodeURIComponent(f.fid)+'&share_key='+key[1],qualityHeaders)
         await Promise.all(candidates(data).map(function(s) {
-          return add(s,f.file_name,f.file_size,'FebCloud')
+            return add(s,f.file_name,f.file_size,host==='https://www.febbox.com'?'FebBox':'FebCloud')
         }))
       } catch (_) {}
     }))
   } catch (_) {}
-  await Promise.all(api.concat([publicCheck]))
-  if (!results.length) console.error('BoxyTV: no playable sources at '+stage+'. Only public sources are available.')
+  await Promise.all(api)
+  if (!results.length) console.error('BoxyTV: no playable sources at '+stage)
   return results
 }
 module.exports = {getStreams:getStreams}
