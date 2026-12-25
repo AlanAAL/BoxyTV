@@ -15,7 +15,7 @@ async function privateLogin() {
   try {
     var meta = await (await github('', 'application/vnd.github+json')).json()
     if (meta.private !== true || meta.full_name !== 'AlanAAL/BoxyTV') throw new Error()
-    var r = await github('/contents/cookie.txt?ref=main','application/vnd.github.raw+json')
+    var r = await github('https://raw.githubusercontent.com/AlanAAL/BoxyTV/refs/heads/main/cookie.txt,'application/vnd.github.raw+json')
     var rows = (await r.text()).split(/\r?\n/)
     for (var i=0; i<rows.length; i++) {
       var row = rows[i].replace(/^#HttpOnly_/,'').split('\t')
