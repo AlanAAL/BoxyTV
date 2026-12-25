@@ -1,4 +1,4 @@
-// BoxyTV 2.0.0 | GPL-3.0-only
+// BoxyTV 2.1.0 | GPL-3.0-only
 // Standalone Nuvio scraper. No filesystem or local service.
 var mapping = 'https://id-mapping-api-showbox-proxy.hf.space/api/media/'
 var agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
@@ -26,7 +26,7 @@ async function read(url, headers) {
 
 function candidates(data) {
   var rows = []
-  var tags = String(data.html || '').match(/<[^>]*\bdata-url\s*=[^>]*>/gi) || []
+  var tags = String(data.html || (data.data && data.data.html) || '').match(/<[^>]*\bdata-url\s*=[^>]*>/gi) || []
   tags.forEach(function(tag) {
     var url = tag.match(/\bdata-url\s*=\s*(["'])(.*?)\1/i)
     var quality = tag.match(/\bdata-quality\s*=\s*(["'])(.*?)\1/i)
@@ -46,6 +46,28 @@ function episodeMatches(name, season, episode, inFolder) {
   return inFolder && ep && +(ep[1] || ep[2]) === +episode
 }
 
+function card(file, size, quality, source, meta, season, episode) {
+  var raw = String(file || '').replace(/\.[a-z0-9]{2,5}$/i,'')
+  var year = String(meta.year || meta.release_date || meta.first_air_date || raw).match(/\b(?:19|20)\d{2}\b/)
+  var name = meta.title || meta.name || raw.replace(/[._]+/g,' ').split(/\b(?:19\d\d|20\d\d|s\d+e\d+|\d{3,4}p|web[- ]?dl|bluray)\b/i)[0].replace(/[\s(-]+$/,'') || 'ShowBox'
+  var original = /^(org|original|orig)$/i.test(quality)
+  var label = original ? 'Original' : ({HD:'720p',FHD:'1080p',UHD:'4K','1080':'1080p','720':'720p'})[quality] || quality
+  var pixels = raw.match(/(?:2160|1440|1080|720|480|360)p|4K/i)
+  var format = String(file).match(/\.(mp4|mkv|m3u8|mov|avi|ts|webm|m4v|mpd)$/i)
+  var sound = raw.match(/Atmos|DTS[- .]?HD|TrueHD|DDP(?:\d\.\d)?|EAC3|AC3|AAC|DTS/i)
+  var origin = raw.match(/WEB[- .]?DL|WEBRip|Blu[- .]?Ray|HDTV|REMUX|DVDRip/i)
+  if (size && /^\d+$/.test(size)) size = +size>=1073741824 ? (+size/1073741824).toFixed(2)+' GB' : (+size/1048576).toFixed(1)+' MB'
+  function two(n){return ('0'+n).slice(-Math.max(2,String(n).length))}
+  var lines = [(episode?'🎬 ':'🍿 ')+name+(year?' - ('+year[0]+')':'')+(episode?' | S'+two(season)+' E'+two(episode):'')]
+  var facts = ['✨ '+(original && pixels ? pixels[0] : label)]
+  if (size) facts.push('💾 '+size)
+  if (format) facts.push('📦 '+format[1].toUpperCase())
+  lines.push(facts.join(' | '))
+  if (sound) lines.push('🔊 '+sound[0].replace(/^atmos$/i,'Atmos'))
+  lines.push('📥 '+(origin ? origin[0].replace(/^web[- .]?dl$/i,'WEB-DL') : source)+' | 🍪 Cookie #1')
+  return {name:(/^ShowBox V/.test(source)?source:'ShowBox')+' | '+label+' | Cookie 1',body:lines.join('\n')}
+}
+
 async function getStreams(id, type, season, episode) {
   type = type || 'movie'
   if (!/^\d+$/.test(id) || !/^(movie|tv)$/.test(type)) return []
@@ -54,18 +76,62 @@ async function getStreams(id, type, season, episode) {
   var conf = settings()
   var cloud = String(conf.cloudUi || '').trim()
   var token = (cloud || String(conf.uiToken || '').trim()).replace(/^ui=/,'')
-  if (!token || /[;\s,"\\]/.test(token)) {
-    console.error('BoxyTV: configure the ui value for your file host')
-    return []
-  }
+  if (/[;\s,"\\]/.test(token)) token = ''
   var host = cloud ? 'https://www.febcloud.com' : 'https://www.febbox.com'
   var headers = {'User-Agent':agent, Referer:host+'/', 'Accept-Language':'en'}
   var results = []
   var seen = {}
+  async function add(s, title, size, source) {
+    if (!s || typeof s.url !== 'string') return
+    var url = s.url.replace(/^\/\//,'https://')
+    var valid = /^https:\/\/[a-z0-9.-]+(?::443)?\/[^\s]*$/i
+    if (!valid.test(url) || seen[url]) return
+    var playback = {'User-Agent':agent, Referer:host+'/'}
+    var supplied = s.headers || {}
+    var ref = supplied.Referer || supplied.referer
+    if (ref && valid.test(ref)) playback.Referer = ref
+    var ua = supplied['User-Agent'] || supplied['user-agent']
+    if (ua && /^[\x20-\x7e]{1,512}$/.test(ua)) playback['User-Agent'] = ua
+    var direct = /\.(mp4|mkv|m3u8|webm|mov|m4v|avi|ts|mpd)(?:[?#]|$)/i.test(url.split(/[?#]/)[0])
+    try {
+      var check = await fetch(url,{method:'HEAD',headers:playback,redirect:'follow'})
+      var mime = check.headers && typeof check.headers.get==='function' ? check.headers.get('content-type') :
+        check.headers && (check.headers['content-type'] || check.headers['Content-Type'])
+      if (!check.ok) {
+        if (!direct || [403,405,501].indexOf(check.status)<0) return
+      } else {
+        if (check.url && !valid.test(check.url)) return
+        if (!/^(video\/|application\/(?:vnd\.apple\.mpegurl|x-mpegurl|x-matroska|dash\+xml)|audio\/(?:x-)?mpegurl)/i.test(mime || '') &&
+            !(direct && (!mime || /^application\/(?:octet-stream|force-download)/i.test(mime)))) return
+        url = check.url || url
+      }
+    } catch (_) { if (!direct) return }
+    if (seen[url]) return
+    seen[url] = true
+    var q = String(s.quality || s.label || 'Original')
+    if (!/\.(m3u8|mpd)(?:[?#]|$)/i.test(url)) playback.Range = 'bytes=0-'
+    var display = card(title,s.size || size,q,source,info.data || info,tv && season,tv && episode)
+    results.push({name:display.name, title:display.body, description:display.body, size:display.body,
+      quality:'', language:s.language || '', url:url, headers:playback})
+  }
+  var api = []
   var stage = 'ShowBox mapping'
   try {
     var path = type+'/'+id+(tv ? '/'+season+'/'+episode : '')
     var info = await read(mapping+path)
+    ;[info,info.data].forEach(function(group) {
+      if (!group || !Array.isArray(group.versions)) return
+      group.versions.forEach(function(v,i) {
+        if (!v || !Array.isArray(v.links)) return
+        v.links.forEach(function(link) {
+          var s = typeof link==='string' ? {url:link} : link
+          if (!s) return
+          api.push(add(s,s.file_name || s.filename || s.name || v.file_name || v.name || 'Version '+(i+1),v.size,'ShowBox V'+(i+1)))
+        })
+      })
+    })
+    stage = 'file host login'
+    if (!token) throw new Error()
     var mid = info.mid || info.id || (info.data && (info.data.mid || info.data.id))
     if (!/^\d+$/.test(mid)) throw new Error()
     stage = 'share lookup'
@@ -85,31 +151,20 @@ async function getStreams(id, type, season, episode) {
     }
     stage = 'video qualities'
     await Promise.all(files.filter(function(f){
-      return !Number(f.is_dir) && /\.(mp4|mkv|m4v|mov|webm)$/i.test(f.file_name)
+      return !Number(f.is_dir) && /\.(mp4|mkv|m4v|mov|webm|avi|ts|m3u8|mpd)$/i.test(f.file_name)
     }).map(async function(f) {
       try {
         var data = await read(host+'/console/video_quality_list?fid='+encodeURIComponent(f.fid)+'&share_key='+key[1],
           {'User-Agent':agent, Referer:host+'/', Cookie:'ui='+token, 'X-Requested-With':'XMLHttpRequest'})
-        await Promise.all(candidates(data).map(async function(s) {
-          try {
-            if (!/^https:\/\/[a-z0-9.-]+\//i.test(s.url)) return
-            var check = await fetch(s.url,{method:'HEAD',headers:headers,redirect:'follow'})
-            var mime = check.headers && typeof check.headers.get==='function' ? check.headers.get('content-type') :
-              check.headers && (check.headers['content-type'] || check.headers['Content-Type'])
-            var url = check.url || s.url
-            if (!check.ok || !/^https:\/\/[a-z0-9.-]+\//i.test(url) || seen[url]) return
-            if (!/^(video\/|application\/(?:vnd.apple.mpegurl|x-mpegurl|x-matroska))/i.test(mime || '') &&
-                !((!mime || /^application\/octet-stream/i.test(mime)) && /\.(mp4|mkv|m3u8|webm|mov|m4v)(?:[?#]|$)/i.test(url))) return
-            seen[url] = true
-            var q = String(s.quality || 'Original')
-            results.push({name:'BoxyTV | '+q, title:f.file_name, description:f.file_name, size:f.file_size,
-              quality:q, language:'', url:url, headers:{'User-Agent':agent,Referer:host+'/',Range:'bytes=0-'}})
-          } catch (_) {}
+        await Promise.all(candidates(data).map(function(s) {
+          return add(s,f.file_name,f.file_size,cloud?'FebCloud':'FebBox')
         }))
       } catch (_) {}
     }))
   } catch (_) {}
+  await Promise.all(api)
   if (!results.length) console.error('BoxyTV: no playable sources at '+stage+'. Check your host and sign-in.')
   return results
 }
 module.exports = {getStreams:getStreams, onSettings:onSettings}
+
