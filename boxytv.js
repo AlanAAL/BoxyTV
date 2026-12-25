@@ -3,20 +3,16 @@
 var mapping = 'https://id-mapping-api-showbox-proxy.hf.space/api/media/'
 var agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
 
-// GitHub access must be supplied by the host's authenticated transport.
+// The endpoint must restrict access to the owner's network and disable shared caching.
 async function privateLogin() {
-  var repo = 'https://api.github.com/repos/AlanAAL/BoxyTV'
-  async function github(path, accept) {
-    var response = await fetch(repo+path, {method:'GET', credentials:'include',
-      headers:{Accept:accept}, redirect:'error', cache:'no-store'})
-    if (!response.ok || response.redirected) throw new Error()
-    return response
-  }
+  var endpoint = 'https://www.hdh.ck/cookie.txt'
   try {
-    var meta = await (await github('', 'application/vnd.github+json')).json()
-    if (meta.private !== true || meta.full_name !== 'AlanAAL/BoxyTV') throw new Error()
-    var r = await github('/contents/cookie.txt?ref=main','application/vnd.github.raw+json')
-    var rows = (await r.text()).split(/\r?\n/)
+    var r = await fetch(endpoint, {method:'GET', credentials:'omit', redirect:'error',
+      cache:'no-store', headers:{Accept:'text/plain','Cache-Control':'no-store'}})
+    if (!r.ok || r.redirected || (r.url && r.url!==endpoint)) throw new Error()
+    var body = (await r.text()).replace(/^\uFEFF/,'')
+    if (!body || body.length>65536 || /^\s*</.test(body)) throw new Error()
+    var rows = body.split(/\r?\n/)
     for (var i=0; i<rows.length; i++) {
       var row = rows[i].replace(/^#HttpOnly_/,'').split('\t')
       if (row.length!==7 || row[5]!=='ui') continue
@@ -29,7 +25,7 @@ async function privateLogin() {
       return {host:'https://www.'+domain.replace(/^www\./,''),value:row[6]}
     }
     console.warn('BoxyTV: no valid domain-scoped ui entry in private Netscape cookie.txt')
-  } catch (_) { console.warn('BoxyTV: authenticated private GitHub access unavailable') }
+  } catch (_) { console.warn('BoxyTV: private cookie file unavailable') }
   return null
 }
 
@@ -179,3 +175,4 @@ async function getStreams(id, type, season, episode) {
   return results
 }
 module.exports = {getStreams:getStreams}
+
