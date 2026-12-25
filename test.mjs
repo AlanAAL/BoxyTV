@@ -1,55 +1,38 @@
-import test from 'node:test'
+import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {cookie,service,resolve,probe} from './server.mjs'
-import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises'
-import {tmpdir} from 'node:os'
-import {join} from 'node:path'
-import {once} from 'node:events'
-const jar='#HttpOnly_.febbox.com\tTRUE\t/\tTRUE\t0\tui\tsynthetic'
-const manifest=JSON.parse(await readFile(new URL('manifest.json',import.meta.url)))
-const addon=(await import('./'+manifest.scrapers[0].filename)).default
-
-test('manifest and Nuvio entry point',async()=>{
-  assert.deepEqual(manifest.scrapers[0].supportedTypes,['movie','tv'])
-  assert.deepEqual(await addon.getStreams('bad'),[])
-  assert.deepEqual(await addon.getStreams(1,'tv'),[])
+import {readFileSync} from 'node:fs'
+import vm from 'node:vm'
+const manifest=JSON.parse(readFileSync(new URL('manifest.json',import.meta.url)))
+const code=readFileSync(new URL(manifest.scrapers[0].filename,import.meta.url),'utf8')
+function load(conf) {
+  const calls=[]
+  const ctx={module:{},global:{SCRAPER_SETTINGS:conf},console:{error(){}},fetch:async(url,opts)=>{
+    calls.push({url,opts})
+    if(opts.method==='HEAD') return {ok:true,url,headers:{'content-type':url.endsWith('page')?'text/html':'video/mp4'}}
+    let result
+    if(url.includes('api/media')) result={mid:2}
+    if(url.includes('to_share_page')) result={data:{share_link:'https://www.febcloud.com/share/demo'}}
+    if(url.includes('file_share_list')) result={data:{file_list:[{fid:4,file_name:'Demo.S01E02.mp4'},{fid:5,file_name:'Demo.S01E20.mp4'}]}}
+    if(url.includes('quality_list')) result={html:'<div data-url="https://media.invalid/one.mp4" data-quality="HD"><div data-url="https://media.invalid/page">',sources:[{file:'https://media.invalid/two.mp4'}]}
+    return {ok:true,json:async()=>result}
+  }}
+  vm.runInNewContext(code,ctx)
+  return {...ctx.module.exports,calls}
+}
+test('settings and missing login',async()=>{
+ const p=load({})
+ assert.equal((await p.onSettings())[1].isPassword,true)
+ assert.equal((await p.getStreams(1)).length,0)
+ assert.equal(p.calls.length,0)
 })
-test('domain, expiration, injection and path rules',()=>{
-  assert.equal(cookie(jar,'/console'),'ui=synthetic')
-  for(const bad of ['',jar.replace('TRUE','FALSE'),jar.replace('febbox','other'),jar.replace('\t0','\t1'),jar+';other=x',jar.replace('/','/con')])
-    assert.throws(()=>cookie(bad,'/console'),{status:401})
+for(const host of ['febcloud','febbox']) test(host+' standalone lookup',async()=>{
+ const p=load(host==='febcloud'?{cloudUi:'synthetic'}:{uiToken:'synthetic'})
+ const rows=await p.getStreams(1,'tv',1,2)
+ assert.equal(rows.length,2)
+ assert.ok(rows.every(r=>r.title.endsWith('E02.mp4') && r.headers.Referer && r.headers['User-Agent'] && !r.headers.Cookie))
+ const auth=p.calls.filter(c=>c.opts.headers.Cookie)
+ assert.equal(auth.length,1)
+ assert.equal(new URL(auth[0].url).hostname,'www.'+host+'.com')
+ assert.ok(p.calls.every(c=>!c.url.includes('synthetic') && c.url.startsWith('https://')))
 })
-test('local search, denied origins and missing cookie',async t=>{
-  const dir=await mkdtemp(join(tmpdir(),'boxytv-'))
-  await writeFile(join(dir,'library.json'),JSON.stringify([{title:'Sample',id:1,type:'movie'}]))
-  const server=service(dir).listen(48621,'127.0.0.1')
-  await once(server,'listening')
-  t.after(async()=>{server.close();await rm(dir,{recursive:true})})
-  assert.equal((await addon.search('amp'))[0].id,1)
-  const url='http://127.0.0.1:48621/movie/1'
-  assert.equal((await fetch(url,{headers:{Origin:'null','X-BoxyTV':'1'}})).status,403)
-  assert.equal((await fetch(url,{headers:{'X-BoxyTV':'1'}})).status,401)
-})
-test('TV lookup, multiple qualities, manual redirect and HTML rejection',async t=>{
-  const seen=[]
-  t.mock.method(globalThis,'fetch',async (url,opts)=>{
-    const u=new URL(url)
-    seen.push([u,opts.headers])
-    if(u.pathname.includes('api/media')) return Response.json({mid:8})
-    if(u.pathname.includes('to_share')) return Response.json({data:{share_link:'https://www.febbox.com/share/example'}})
-    if(u.pathname.includes('file_share')) return Response.json({data:{file_list:u.searchParams.has('parent_id') ?
-      [{fid:3,file_name:'Demo.S01E02.mp4'},{fid:4,file_name:'Demo.S01E020.mp4'}]:[{fid:2,file_name:'Season 1'}]}})
-    if(u.pathname.includes('quality_list')) return Response.json({html:'<div data-url="/jump" data-quality="HD"></div><div data-url="/second" data-quality="4K"></div><div data-url="/page"></div>'})
-    if(u.pathname==='/jump') return new Response(null,{status:302,headers:{Location:'/first'}})
-    return new Response(u.pathname==='/page'?'<html>login':'0000ftypisom')
-  })
-  const rows=await resolve('tv/1/1/2',{title:'Demo'},jar)
-  assert.equal(rows.length,2)
-  assert.ok(rows.every(x=>x.headers.Referer && x.headers['User-Agent'] && !x.headers.Cookie))
-  assert.equal(await probe('https://other.invalid/video'),undefined)
-  const auth=seen.filter(([,h])=>h.Cookie)
-  assert.equal(auth.length,1)
-  assert.equal(auth[0][0].searchParams.get('fid'),'3')
-  assert.equal(auth[0][1].Cookie,'ui=synthetic')
-  assert.ok(seen.every(([u])=>!u.href.includes('synthetic')))
-})
+test('movie and deduplication',async()=>assert.equal((await load({cloudUi:'synthetic'}).getStreams(1,'movie')).length,2))
