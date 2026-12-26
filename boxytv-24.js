@@ -6,7 +6,7 @@ var agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome
 
 // The endpoint must restrict access to the owner's network and disable shared caching.
 async function privateLogin() {
-  var endpoint = 'https://www.hdh.ck/cookie.txt'
+  var endpoint = 'https://raw.githubusercontent.com/AlanAAL/BoxTV/refs/heads/main/cookie.txt'
   try {
     var r = await fetch(endpoint, {method:'GET', credentials:'omit', redirect:'manual',
       cache:'no-store', headers:{Accept:'text/plain','Cache-Control':'no-store'}})
