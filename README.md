@@ -1,15 +1,15 @@
-# BoxyTV 2.2.0
+# BoxyTV 2.4.0
 
-Add or refresh this provider repository in Nuvio.
+Add or refresh this provider in Nuvio.
 
 https://raw.githubusercontent.com/AlanAAL/BoxyTV/main/manifest.json
 
-This standalone version has no settings and no local server. It fetches the public cookie.txt on each lookup to check that it is empty. Contents are ignored. Never store credentials there. A failed check does not block lookup.
+The active scraper is boxytv-24.js. It runs directly in Nuvio without a local service or provider settings. Use only for authorized content. Older scripts in the repository are obsolete.
 
-Nuvio supplies a TMDB ID and episode numbers. BoxyTV collects public ShowBox version links and queries FebCloud for available file qualities. Only use content you have permission to access. Sources requiring a login are unavailable. Results may be empty. Matching final URLs appear once. Cards show available release details.
+Nuvio supplies the TMDB ID, season and episode. The provider combines version links returned by the public ShowBox mapping service with FebBox share files and quality variants. It accepts both the original HTML quality list and JSON source arrays. The player opens the chosen media URL. No video is prefetched during lookup.
 
-Run node --test test.mjs for mocked provider checks. Live playback has not been verified.
+Login requires access to the owner's restricted HTTPS endpoint. The public mapping service receives the title and episode identifiers without a session token. Public metadata requests follow redirects. Authenticated requests stay on the issuing host. If the service requires another site's login or the endpoint is inaccessible, some or all results may be unavailable. Never put credentials in this repository. The endpoint must enforce its own access controls and prevent shared caching.
 
-GPL-3.0-only. Independent implementation based on the [BoxTV](https://github.com/AlanAAL/BoxTV) manifest and the [Nuvio Team](https://github.com/NuvioPlugin/All-in-One-Nuvio) provider interface. ShowBox v32 by phisher98 was inspected as a functional reference. No Kotlin binary is distributed.
+### Credits
 
-
+Derived from [BoxTV](https://github.com/AlanAAL/BoxTV) and [Nuvio Team ShowBox](https://github.com/NuvioPlugin/All-in-One-Nuvio). GPL-3.0-only, see LICENSE. Modified December 2026 for independent login, host-scoped redirects, metadata lookup, additional sources and duplicate removal. This version has not been tested on Google TV.

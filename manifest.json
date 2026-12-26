@@ -1,18 +1,18 @@
 {
   "name": "BoxyTV",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "scrapers": [
     {
       "id": "boxytv",
       "name": "BoxyTV",
       "description": "ShowBox movies and TV episodes with multiple video qualities",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "author": "AlanAAL",
       "supportedTypes": [
         "movie",
         "tv"
       ],
-      "filename": "boxytv-tv.js",
+      "filename": "boxytv-24.js",
       "enabled": true,
       "hasSettings": false,
       "formats": [
@@ -32,4 +32,3 @@
     }
   ]
 }
-
