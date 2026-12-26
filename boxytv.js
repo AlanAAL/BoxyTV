@@ -320,7 +320,7 @@ async function getStreams(id, type, season, episode) {
     }))
   } catch (_) {}
   if (!results.length) console.error('BoxyTV: no playable sources at '+stage+'. Check your host and sign-in.')
-  return results
+  return boxDisplay(results,info,id,tv,season,episode).catch(function(){return results})
 }
 module.exports = {getStreams:getStreams}
 
@@ -406,7 +406,7 @@ function boxTracks(row,s,file,response) {
   }
   function collect(x){
     if(!x || typeof x!=='object') return
-    ;[x.audio_tracks,x.audioTracks,x.audio_languages,x.audio_language,x.audio,x.audios].forEach(function(v){add(v,'audio')})
+    ;[x.audio_tracks,x.audioTracks,x.audio_languages,x.audio_language,x.audio_lang,x.audio,x.audios].forEach(function(v){add(v,'audio')})
     ;[x.subtitle_tracks,x.subtitleTracks,x.subtitles,x.subtitle,x.subs,x.captions,x.subtitle_languages].forEach(function(v){add(v,'subtitles')})
     add(x.tracks)
     add(x.streams)
@@ -450,4 +450,76 @@ function boxCaption(row) {
     }
   })
   row.name=parts.concat(facts).join(' • ')
+}
+
+
+// NuvioTV builds its plugin description from size and language.
+var boxSubCache=new Map()
+async function boxExternal(imdb,tv,season,episode) {
+  if(!/^tt\d+$/.test(imdb)) return []
+  var key=tv?'series/'+imdb+':'+Number(season)+':'+Number(episode):'movie/'+imdb
+  var cached=boxSubCache.get(key)
+  if(cached && cached.until>Date.now()) return cached.rows
+  var timer
+  try {
+    var request=fetch('https://opensubtitles-v3.strem.io/subtitles/'+key+'.json',{headers:{Accept:'application/json'}})
+      .then(function(r){return r.ok?r.json():null})
+    var data=typeof setTimeout==='function'?await Promise.race([request,new Promise(function(done){
+      timer=setTimeout(function(){done(null)},1100)
+    })]):await request
+    if(!data || !Array.isArray(data.subtitles)) return []
+    var rows=[], seen=new Set()
+    data.subtitles.forEach(function(t){
+      if(!t || !/^https:\/\/[a-z0-9.-]+\//i.test(t.url) || seen.has(t.url)) return
+      seen.add(t.url)
+      var lang=String(t.lang || 'und').toLowerCase()
+      rows.push({url:t.url,language:lang,name:'OpenSubtitles • '+lang.toUpperCase()+' #'+(rows.length+1)})
+    })
+    if(boxSubCache.size>=24) boxSubCache.clear()
+    if(rows.length) boxSubCache.set(key,{rows:rows,until:Date.now()+300000})
+    return rows
+  } catch (_) {return []}
+  finally {if(timer && typeof clearTimeout==='function') clearTimeout(timer)}
+}
+
+async function boxDisplay(rows,info,id,tv,season,episode) {
+  if(!rows.length) return rows
+  info=info || {}
+  var meta=info.data || {}
+  var imdb=tv && String(id)==='253376'?'tt32267726':
+    info.imdb_id || info.imdbId || info.imdb || meta.imdb_id || meta.imdbId || meta.imdb
+  var external=await boxExternal(imdb,tv,season,episode)
+  var names={EN:'English',FR:'French',ES:'Spanish',AR:'Arabic',DE:'German',IT:'Italian',PT:'Portuguese',
+    JA:'Japanese',KO:'Korean',ZH:'Chinese',HI:'Hindi',TR:'Turkish',RU:'Russian',NL:'Dutch',HE:'Hebrew',
+    PL:'Polish',SV:'Swedish',DA:'Danish',FI:'Finnish',NO:'Norwegian',EL:'Greek',RO:'Romanian',HU:'Hungarian'}
+  function expand(text){
+    return text.replace(/\b[A-Z]{2}\b/g,function(k){return names[k] || k}).replace(/ • /g,', ')
+  }
+  var langs=Array.from(new Set(external.map(function(t){return t.language.toUpperCase()})))
+  rows.forEach(function(row){
+    var q=row.quality || 'Auto'
+    var badge=q==='2160p'?'❄️ 4K':q==='1080p'?'🧊 1080p':'🐧 '+q
+    var lines=row.title.split('\n')
+    var title=lines[0].replace(/^🎬\s*/,'')
+    if(tv) title=title.replace(/\s+S\d+E\d+(?= (?:\(\d{4}\) )?• S\d+E\d+$)/i,'')
+    var specs=lines.find(function(x){return x.indexOf('🎞️')===0}) || '🎞️ '+q
+    var audio=lines.find(function(x){return x.indexOf('🎧')===0})
+    var subs=lines.find(function(x){return x.indexOf('💬')===0})
+    var body=[(tv?'📡 ':'🍿 ')+title,specs,'🛰️ Source: FebBox']
+    if(row.size) body.push('💾 '+row.size)
+    if(audio) body.push(expand(audio))
+    if(subs) body.push(expand(subs.replace('💬 Subs:','📝 Subtitles:')))
+    else if(row.subtitles && row.subtitles.length) body.push('📝 Subtitles: '+row.subtitles.length+' tracks')
+    else body.push('🙊 No included subtitles')
+    if(external.length){
+      var known=new Set((row.subtitles || []).map(function(t){return t.url}))
+      row.subtitles=(row.subtitles || []).concat(external.filter(function(t){return !known.has(t.url)}))
+      body.push('📝 OpenSubtitles: '+langs.slice(0,5).join(', ')+(langs.length>5?' +'+(langs.length-5):''))
+    }
+    row.name='🐧 BoxyTV '+badge+' • FebBox'
+    row.title=row.description=body.join('\n')
+    row.audioLanguage=row.language || ''
+    row.language=body.filter(function(line){return line.indexOf('💾')!==0}).join('\n')
+  })
+  return rows
 }
