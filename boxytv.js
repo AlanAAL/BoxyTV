@@ -5,13 +5,18 @@ var agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome
 
 // The endpoint must restrict access to the owner's network and disable shared caching.
 async function privateLogin() {
-  var endpoint = 'https://raw.githubusercontent.com/AlanAAL/BoxTV/refs/heads/main/cookie.txt'
+  var endpoint = 'https://www.hdh.ck/cookie.txt'
   try {
     var r = await fetch(endpoint, {method:'GET', credentials:'omit', redirect:'error',
       cache:'no-store', headers:{Accept:'text/plain','Cache-Control':'no-store'}})
     if (!r.ok || r.redirected || (r.url && r.url!==endpoint)) throw new Error()
     var body = (await r.text()).replace(/^\uFEFF/,'')
     if (!body || body.length>65536 || /^\s*</.test(body)) throw new Error()
+    // A single bare value is the owner's FebBox ui token.
+    var raw = body.trim()
+    if (/^[A-Za-z0-9._~+\/%-]{16,8192}={0,2}$/.test(raw)) {
+      return {host:'https://www.febbox.com',value:raw}
+    }
     var rows = body.split(/\r?\n/)
     for (var i=0; i<rows.length; i++) {
       var row = rows[i].replace(/^#HttpOnly_/,'').split('\t')
@@ -24,7 +29,7 @@ async function privateLogin() {
       if (!/^[\x21-\x7e]+$/.test(row[6]) || /[;",\\]/.test(row[6]) || row[6]==='PLACEHOLDER') continue
       return {host:'https://www.'+domain.replace(/^www\./,''),value:row[6]}
     }
-    console.warn('BoxyTV: no valid domain-scoped ui entry in private Netscape cookie.txt')
+    console.warn('BoxyTV: expected a raw FebBox token or a Netscape ui entry')
   } catch (_) { console.warn('BoxyTV: private cookie file unavailable') }
   return null
 }
