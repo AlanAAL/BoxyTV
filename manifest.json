@@ -5,7 +5,7 @@
     {
       "id": "boxytv",
       "name": "BoxyTV",
-      "description": "ShowBox movies and episodes via FebBox or FebCloud",
+      "description": "BoxyTV Project",
       "version": "2.9.4",
       "author": "AlanAAL",
       "supportedTypes": [
