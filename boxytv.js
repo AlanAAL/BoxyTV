@@ -124,7 +124,7 @@ async function variants(s,headers) {
         } catch (_) {}
       }
     })
-    return out
+    try { boxMedia(lines,s,out,res.url || s.url) } catch (_) {} return out
   }
   try {
     if(typeof setTimeout!=='function') return await parse()
@@ -312,7 +312,7 @@ async function getStreams(id, type, season, episode) {
           try {
             var row=streamCard(s,f,info,tv,season,episode)
             row.headers.Referer=host+'/'
-            results.push(row)
+            try { boxTracks(row,s,f,data) } catch (_) {} results.push(row)
             seen[s.url]=true
           } catch (_) { console.warn('BoxyTV: skipped malformed stream metadata') }
         })
@@ -329,3 +329,109 @@ module.exports = {getStreams:getStreams}
 
 
 
+
+
+// Enrich existing streams without fetching additional resources.
+function boxMedia(lines,master,variants,base) {
+  var tracks=[], groups={}, pending
+  lines.forEach(function(raw){
+    var line=raw.trim()
+    if(/^#EXT-X-(MEDIA|STREAM-INF):/.test(line)){
+      var a={}
+      line.replace(/([\w-]+)=("[^"]*"|[^,]*)/g,function(_,k,v){a[k]=v.replace(/"/g,'')})
+      if(line.indexOf('#EXT-X-STREAM-INF:')===0) pending=a
+      else if(a.TYPE==='AUDIO'||a.TYPE==='SUBTITLES'){
+        var uri=''
+        try { if(a.URI) uri=playlistUrl(a.URI,base) } catch (_) {}
+        tracks.push({kind:a.TYPE,group:a['GROUP-ID'],language:a.LANGUAGE,name:a.NAME,url:uri})
+      }
+    } else if(pending && line && line[0]!=='#'){
+      try { groups[playlistUrl(line,base)]=pending } catch (_) {}
+      pending=null
+    }
+  })
+  master.mediaTracks=tracks
+  variants.forEach(function(v){
+    var g=groups[v.url] || {}
+    v.mediaTracks=tracks.filter(function(t){return t.group && g[t.kind]===t.group})
+    v.parentUrl=master.url
+  })
+}
+
+function boxTracks(row,s,file,response) {
+  var languages={}, audio=[], subs=[], links=[], used=new Set()
+  ;['en eng English 🇺🇸','fr fra fre French Français 🇫🇷','ar ara Arabic العربية 🇸🇦',
+    'es spa Spanish Español 🇪🇸','de deu ger German Deutsch 🇩🇪','it ita Italian 🇮🇹',
+    'pt por Portuguese 🇵🇹','ja jpn Japanese 🇯🇵','ko kor Korean 🇰🇷','zh zho chi Chinese 🇨🇳',
+    'hi hin Hindi 🇮🇳','tr tur Turkish 🇹🇷','ru rus Russian 🇷🇺','nl nld dut Dutch 🇳🇱',
+    'pl pol Polish 🇵🇱','sv swe Swedish 🇸🇪','da dan Danish 🇩🇰','fi fin Finnish 🇫🇮',
+    'no nor Norwegian 🇳🇴','th tha Thai 🇹🇭','id ind Indonesian 🇮🇩','vi vie Vietnamese 🇻🇳',
+    'fa fas per Persian 🇮🇷','ur urd Urdu 🇵🇰','he heb Hebrew 🇮🇱','el ell Greek 🇬🇷',
+    'ro ron Romanian 🇷🇴','uk ukr Ukrainian 🇺🇦','bn ben Bengali 🇧🇩','ta tam Tamil 🇮🇳',
+    'te tel Telugu 🇮🇳','cs ces Czech 🇨🇿','hu hun Hungarian 🇭🇺'].forEach(function(entry){
+      var words=entry.split(' '), flag=words.pop()
+      words.forEach(function(w){languages[w.toLowerCase()]=[words[0],flag]})
+    })
+  function add(t,kind) {
+    if(!t) return
+    if(Array.isArray(t)) return t.forEach(function(v){add(v,kind)})
+    if(typeof t==='string'){
+      if(/^https:\/\//i.test(t)) t={url:t}
+      else if(/[,|]/.test(t)) return t.split(/[,|]/).forEach(function(v){add(v,kind)})
+      else t={language:t}
+    }
+    if(typeof t!=='object') return
+    var k=String(kind || t.kind || t.codec_type || t.type || '').toLowerCase()
+    var sound=k==='audio'
+    if(!sound && !/^(subtitles?|captions?|text|subs?)$/.test(k)) return
+    var label=String(t.language || t.lang || t.srclang || (t.tags && t.tags.language) || t.label || t.name || '').trim()
+    var key=label.toLowerCase().split(/[\s(_-]/)[0]
+    var match=Object.prototype.hasOwnProperty.call(languages,key) && languages[key]
+    var code=match?match[0]:'und'
+    var region=label.match(/^[a-z]{2,3}[-_]([a-z]{2})\b/i)
+    var flag=match?match[1]:''
+    if(region && match && typeof String.fromCodePoint==='function'){
+      var cc=region[1].toUpperCase()
+      flag=String.fromCodePoint(127397+cc.charCodeAt(0),127397+cc.charCodeAt(1))
+    }
+    var badge=match?flag+' '+code.toUpperCase():''
+    var list=sound?audio:subs
+    if(badge && list.indexOf(badge)<0) list.push(badge)
+    var url=String(t.url || t.file || t.src || t.link || '').replace(/&amp;/g,'&')
+    if(!sound && /^https:\/\/[a-z0-9.-]+(?::\d+)?\/[^\s]+$/i.test(url) &&
+      !/\.m3u8(?:[?#]|$)/i.test(url) && (!t.group || /\.(srt|vtt|ass|ssa)(?:[?#]|$)/i.test(url)) && !used.has(url)){
+      used.add(url)
+      links.push({url:url,language:code,name:t.name || t.label || label || 'Subtitles'})
+    }
+  }
+  function collect(x){
+    if(!x || typeof x!=='object') return
+    ;[x.audio_tracks,x.audioTracks,x.audio_languages,x.audio_language,x.audio,x.audios].forEach(function(v){add(v,'audio')})
+    ;[x.subtitle_tracks,x.subtitleTracks,x.subtitles,x.subtitle,x.subs,x.captions,x.subtitle_languages].forEach(function(v){add(v,'subtitles')})
+    add(x.tracks)
+    add(x.streams)
+  }
+  add(s.mediaTracks)
+  add(s.language,'audio')
+  ;[response,response.data,file,file.data,file.ffmpeg_info].forEach(function(x){
+    collect(x)
+    if(!x) return
+    ;[x.sources,x.qualities,x.streams,x.external_sources,x.externalSources,x.hls,Array.isArray(x)?x:null].forEach(function(arr){
+      if(!Array.isArray(arr)) return
+      arr.forEach(function(v){
+        if(!v) return
+        var url=String(v.url || v.file || v.src || v.play_url || v.stream_url || '').replace(/&amp;/g,'&')
+        if(url && (url===s.url || url===s.parentUrl)) collect(v)
+      })
+    })
+  })
+  var extra=[]
+  if(audio.length) extra.push('🎧 Audio: '+audio.join(' • '))
+  if(subs.length) extra.push('💬 Subs: '+subs.join(' • '))
+  if(links.length) row.subtitles=links
+  if(extra.length){
+    var lines=row.title.split('\n')
+    lines.splice(2,0,extra.join('\n'))
+    row.description=row.title=lines.join('\n')
+  }
+}
