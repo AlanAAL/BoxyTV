@@ -1,12 +1,8 @@
-// BoxyTV 2.9.4 | GPL-3.0-only
-// Standalone Nuvio scraper. No filesystem or local service.
 var mapping = 'https://id-mapping-api-showbox-proxy.hf.space/api/media/'
 var agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
 
 // Private local copy only. Never publish a populated token.
-var FEBBOX_UI = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3ODYzMDMwMTIsIm5iZiI6MTc4NjMwMzAxMiwiZXhwIjoxODE3NDA3MDMyLCJkYXRhIjp7InVpZCI6MjI4NzUxNywidG9rZW4iOiI3ZmJkMTA4NmNhOTU4YmIyMWY0ODlmZTU2M2EwNGMyMyJ9fQ.u46l0ueg6l6kdO6vcv9IuECUZUOAgWuFrF5lLnRfbeA'
 var FEBCLOUD_UI = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3ODY1NDM3MjgsIm5iZiI6MTc4NjU0MzcyOCwiZXhwIjoxODE3NjQ3NzQ4LCJkYXRhIjp7InVpZCI6MjI4MjA3NSwidG9rZW4iOiJjNjg5ZGY3MTQzOTkyZWIwZmY4MjUwMTFlNDU4YWVjMCJ9fQ.RPEaP92Cx5fxw7xmUAPbsUc-kf09EP2YMya0x1HoitM'
-
 
 async function read(url,headers,deadline,validate) {
   var label=url.indexOf(mapping)===0?'mapping':url.split('?')[0].split('/').pop()
@@ -72,7 +68,7 @@ function streamRows(data) {
     var bytes = (size ? size[1].replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ') : text).match(/\d+(?:[.,]\d+)?\s*[KMGT]i?B\b/i)
     var res = text.match(/\b(?:2160|1440|1080|720|576|480|360|240)p\b/i)
     merge({url:attr('url') || attr('src'),duration:attr('duration'),quality:attr('quality') || attr('label'),height:attr('height') || (res && res[0]),
-      size:attr('size') || attr('file-size') || (bytes && bytes[0]), codec:attr('codec'),audio:attr('audio'),
+      size:attr('size') || attr('file-size') || (bytes && bytes[0]), codec:attr('codec'),
       format:attr('format'),filename:attr('filename'),bitrate:attr('bitrate'),source:attr('source')})
   })
   ;[data.sources,data.data && data.data.sources,data.hls,data.data && data.data.hls,data.playlist,data.data && data.data.playlist].forEach(function(list,index) {
@@ -85,8 +81,8 @@ function streamRows(data) {
       if(s.hls) merge({url:s.hls,format:"HLS"})
       merge({url:s.url || s.file || s.src || s.play_url || s.stream_url,quality:s.quality || s.label,height:s.height || s.resolution,
         filename:s.file_name || s.filename,size:s.file_size_bytes || s.size_bytes || s.filesize || s.size || s.file_size,
-        codec:s.video_codec || s.codec,audio:s.audio_codec || s.audio,source:s.release_source || s.source,
-        duration:s.duration_seconds || s.duration,format:index===2 || index===3?"HLS":s.container || s.format || s.type,bitrate:s.bitrate_bps || s.bitrate || s.bandwidth || (s.bitrate_kbps*1000),language:s.language})
+        codec:s.video_codec || s.codec,source:s.release_source || s.source,
+        duration:s.duration_seconds || s.duration,format:index===2 || index===3?"HLS":s.container || s.format || s.type,bitrate:s.bitrate_bps || s.bitrate || s.bandwidth || (s.bitrate_kbps*1000)})
     })
   })
   html.replace(/(?:file|src|hls)\s*[:=]\s*["'](https:\/\/[^"']+\.m3u8(?:\?[^"']*)?)["']/gi,function(_,url){
@@ -149,12 +145,12 @@ async function variants(s,headers) {
           var url=/^https:\/\//i.test(line)?line:playlistUrl(line,res.url || s.url)
           if(!/^https:\/\/[a-z0-9.-]+(?::\d+)?\//i.test(url)) return
           out.push({url:url,format:'HLS',height:a.RESOLUTION,codec:a.CODECS,
-            audio:/mp4a/i.test(a.CODECS || '')?'AAC':'',bitrate:a['AVERAGE-BANDWIDTH'] || a.BANDWIDTH,
-            duration:s.duration,language:s.language})
+            bitrate:a['AVERAGE-BANDWIDTH'] || a.BANDWIDTH,
+            duration:s.duration})
         } catch (_) {}
       }
     })
-    try { boxMedia(lines,s,out,res.url || s.url) } catch (_) {} return out
+    return out
   }
   try {
     if(typeof setTimeout!=='function') return await parse()
@@ -191,7 +187,6 @@ function streamCard(s,f,info,tv,season,episode) {
   var codec=find((s.codec || '')+' '+own,/(?:x26[45]|h\.?26[45]|HEVC|AVC1?|AV1|VP9|hvc1)/i)
   if(/^(avc1?|x264)$/i.test(codec)) codec="H.264"
   if(/^(hevc|hvc1|x265)$/i.test(codec)) codec="H.265"
-  var audio=find((s.audio || '')+' '+own,/Atmos|TrueHD|DTS(?:-HD)?|E-?AC-?3|AC-?3|DDP(?:\d\.\d)?|AAC|Opus/i)
   var source=find((s.source || '')+' '+own+' '+parent,/WEB[ ._-]?DL|WEBRip|Blu[ ._-]?Ray|HDTV|REMUX|DVDRip/i).replace(/web[ ._-]?dl/i,'WEB-DL')
   var rate=String(s.bitrate || '').trim()
   var mb=rate.match(/^([\d.]+)\s*(Mbps|kbps|bps)$/i)
@@ -203,14 +198,14 @@ function streamCard(s,f,info,tv,season,episode) {
   var year=find(meta.year || meta.release_date || meta.first_air_date || parent,/(?:19|20)\d{2}/)
   var name=meta.title || meta.name || parent.replace(/\.[^.]+$/,'').replace(/[._]+/g,' ').split(/\b(?:19\d\d|20\d\d|s\d+e\d+|\d{3,4}p|web[- ]?dl|bluray)\b/i)[0].replace(/[\s(-]+$/,'') || 'Video'
   var ep=tv?' • S'+String(season).padStart(2,'0')+'E'+String(episode).padStart(2,'0'):''
-  var facts=[q,format.toUpperCase(),source,codec,audio,bps?'~'+(bps/1e6).toFixed(1)+' Mbps':''].filter(Boolean)
+  var facts=[q,format.toUpperCase(),source,codec,bps?'~'+(bps/1e6).toFixed(1)+' Mbps':''].filter(Boolean)
   var lines=['🎬 '+name+(year?' ('+year+')':'')+ep]
   if (facts.length) lines.push('🎞️ '+facts.join(' • '))
-  lines.push('📡 Source: FebBox')
+  lines.push('📡 Source: FebCloud')
   if (size) lines.push('💾 '+size)
   var text=lines.join('\n')
-  return {name:'📺 BoxyTV'+(q?' 🧊 '+q:'')+' • FebBox',title:text,description:text,size:size,
-    quality:q,language:s.language || '',url:s.url,headers:{'User-Agent':agent,Referer:'https://www.febcloud.com/','Accept':'*/*'}}
+  return {name:'📺 BoxyTV'+(q?' 🧊 '+q:'')+' • FebCloud',title:text,description:text,size:size,
+    quality:q || '',url:s.url,headers:{'User-Agent':agent,Referer:'https://www.febcloud.com/','Accept':'*/*'}}
 }
 
 // Cache only public identifiers. Never cache signed links or sessions.
@@ -247,11 +242,9 @@ async function getStreams(id, type, season, episode) {
   if (tv && (!/^\d+$/.test(season) || !/^[1-9]\d*$/.test(episode))) return []
   var settings=typeof SCRAPER_SETTINGS==='object' && SCRAPER_SETTINGS || {}
   var cloud=String(settings.febcloud_ui || FEBCLOUD_UI).trim()
-  var box=String(settings.febbox_ui || FEBBOX_UI).trim()
-  var useBox=box && !cloud
-  var token=(useBox ? box : cloud).replace(/^ui=/,'')
+  var token=cloud.replace(/^ui=/,'')
   if (token && /[;\s,"\\]/.test(token)) return []
-  var host = useBox ? 'https://www.febbox.com' : 'https://www.febcloud.com'
+  var host = 'https://www.febcloud.com'
   var headers = {'User-Agent':agent, Referer:host+'/', 'Accept-Language':'en'}
   var results = []
   var seen = {}
@@ -268,14 +261,7 @@ async function getStreams(id, type, season, episode) {
     stage = 'share lookup'
     var sharePath='/mbp/to_share_page?box_type='+(tv?2:1)+'&mid='+mid+'&json=1'
     var share
-    try {share=await publicLookup(host+sharePath,headers,deadline)}
-    catch (err) {
-      if(!useBox) throw err
-      host='https://www.febcloud.com'
-      headers.Referer=host+'/'
-      token=''
-      share=await publicLookup(host+sharePath,headers,deadline)
-    }
+    share=await publicLookup(host+sharePath,headers,deadline)
     var key = String(share.data && (share.data.share_link || share.data.link)).match(/\/share\/([\w-]+)/)
     if (!key) throw new Error()
     stage = 'file listing'
@@ -350,7 +336,6 @@ async function getStreams(id, type, season, episode) {
           try {
             var row=streamCard(s,f,info,tv,season,episode)
             row.headers.Referer=host+'/'
-            try { boxTracks(row,s,f,data) } catch (_) {}
             results.push(row)
             seen[s.url]=true
           } catch (_) { console.warn('BoxyTV: skipped malformed stream metadata') }
@@ -363,173 +348,12 @@ async function getStreams(id, type, season, episode) {
     if(sharePath) lookupCache.delete(host+sharePath)
   }
   if (!results.length) console.error('BoxyTV: no playable sources at '+stage+'. Check your host and sign-in.')
-  return boxDisplay(results,info,id,tv,season,episode).catch(function(){return results})
+  return results
 }
 function onSettings(){
   return [
-    {type:'info',description:'Use one provider. Settings may be visible and stored as plain text. FebCloud takes priority.'},
-    {type:'text',key:'febcloud_ui',label:'FebCloud UI',placeholder:'Private FebCloud UI value',defaultValue:''},
-    {type:'text',key:'febbox_ui',label:'FebBox UI',placeholder:'Private FebBox UI value',defaultValue:''}
+    {type:'info',description:'FebCloud is the only supported provider. Settings may be visible and stored as plain text.'},
+    {type:'text',key:'febcloud_ui',label:'FebCloud UI',placeholder:'Private FebCloud UI value',defaultValue:''}
   ]
 }
 module.exports = {getStreams:getStreams,onSettings:onSettings}
-
-// Enrich existing streams without fetching additional resources.
-function boxMedia(lines,master,variants,base) {
-  var tracks=[], groups={}, pending
-  lines.forEach(function(raw){
-    var line=raw.trim()
-    if(/^#EXT-X-(MEDIA|STREAM-INF):/.test(line)){
-      var a={}
-      line.replace(/([\w-]+)=("[^"]*"|[^,]*)/g,function(_,k,v){a[k]=v.replace(/"/g,'')})
-      if(line.indexOf('#EXT-X-STREAM-INF:')===0) pending=a
-      else if(a.TYPE==='AUDIO'||a.TYPE==='SUBTITLES'){
-        var uri=''
-        try { if(a.URI) uri=playlistUrl(a.URI,base) } catch (_) {}
-        tracks.push({kind:a.TYPE,group:a['GROUP-ID'],language:a.LANGUAGE,name:a.NAME,url:uri})
-      }
-    } else if(pending && line && line[0]!=='#'){
-      try { groups[playlistUrl(line,base)]=pending } catch (_) {}
-      pending=null
-    }
-  })
-  master.mediaTracks=tracks
-  variants.forEach(function(v){
-    var g=groups[v.url] || {}
-    v.mediaTracks=tracks.filter(function(t){return t.group && g[t.kind]===t.group})
-    v.parentUrl=master.url
-  })
-}
-
-function boxTracks(row,s,file,response) {
-  var languages={}, audio=[], subs=[], links=[], used=new Set()
-  ;['en eng English 🇺🇸','fr fra fre French Français 🇫🇷','ar ara Arabic العربية 🇸🇦',
-    'es spa Spanish Español 🇪🇸','de deu ger German Deutsch 🇩🇪','it ita Italian 🇮🇹',
-    'pt por Portuguese 🇵🇹','ja jpn Japanese 🇯🇵','ko kor Korean 🇰🇷','zh zho chi Chinese 🇨🇳',
-    'hi hin Hindi 🇮🇳','tr tur Turkish 🇹🇷','ru rus Russian 🇷🇺','nl nld dut Dutch 🇳🇱',
-    'pl pol Polish 🇵🇱','sv swe Swedish 🇸🇪','da dan Danish 🇩🇰','fi fin Finnish 🇫🇮',
-    'no nor Norwegian 🇳🇴','th tha Thai 🇹🇭','id ind Indonesian 🇮🇩','vi vie Vietnamese 🇻🇳',
-    'fa fas per Persian 🇮🇷','ur urd Urdu 🇵🇰','he heb Hebrew 🇮🇱','el ell Greek 🇬🇷',
-    'ro ron Romanian 🇷🇴','uk ukr Ukrainian 🇺🇦','bn ben Bengali 🇧🇩','ta tam Tamil 🇮🇳',
-    'te tel Telugu 🇮🇳','cs ces Czech 🇨🇿','hu hun Hungarian 🇭🇺'].forEach(function(entry){
-      var words=entry.split(' '), flag=words.pop()
-      words.forEach(function(w){languages[w.toLowerCase()]=[words[0],flag]})
-    })
-  function add(t,kind) {
-    if(!t) return
-    if(Array.isArray(t)) return t.forEach(function(v){add(v,kind)})
-    if(typeof t==='string'){
-      if(/^https:\/\//i.test(t)) t={url:t}
-      else if(/[,|]/.test(t)) return t.split(/[,|]/).forEach(function(v){add(v,kind)})
-      else t={language:t}
-    }
-    if(typeof t!=='object') return
-    var k=String(kind || t.kind || t.codec_type || t.type || '').toLowerCase()
-    var sound=k==='audio'
-    if(!sound && !/^(subtitles?|captions?|text|subs?)$/.test(k)) return
-    var label=String(t.language || t.lang || t.srclang || (t.tags && t.tags.language) || t.label || t.name || '').trim()
-    var key=label.toLowerCase().split(/[\s(_-]/)[0]
-    var match=Object.prototype.hasOwnProperty.call(languages,key) && languages[key]
-    var code=match?match[0]:'und'
-    var region=label.match(/^[a-z]{2,3}[-_]([a-z]{2})\b/i)
-    var flag=match?match[1]:''
-    if(region && match && typeof String.fromCodePoint==='function'){
-      var cc=region[1].toUpperCase()
-      flag=String.fromCodePoint(127397+cc.charCodeAt(0),127397+cc.charCodeAt(1))
-    }
-    var badge=match?flag+' '+code.toUpperCase():''
-    var list=sound?audio:subs
-    if(badge && list.indexOf(badge)<0) list.push(badge)
-    var url=String(t.url || t.file || t.src || t.link || '').replace(/&amp;/g,'&')
-    if(!sound && /^https:\/\/[a-z0-9.-]+(?::\d+)?\/[^\s]+$/i.test(url) &&
-      !/\.m3u8(?:[?#]|$)/i.test(url) && (!t.group || /\.(srt|vtt|ass|ssa)(?:[?#]|$)/i.test(url)) && !used.has(url)){
-      used.add(url)
-      links.push({url:url,language:code,name:t.name || t.label || label || 'Subtitles'})
-    }
-  }
-  function collect(x){
-    if(!x || typeof x!=='object') return
-    ;[x.audio_tracks,x.audioTracks,x.audio_languages,x.audio_language,x.audio_lang,x.audio,x.audios].forEach(function(v){add(v,'audio')})
-    ;[x.subtitle_tracks,x.subtitleTracks,x.subtitles,x.subtitle,x.subs,x.captions,x.subtitle_languages].forEach(function(v){add(v,'subtitles')})
-    add(x.tracks)
-    add(x.streams)
-  }
-  add(s.mediaTracks)
-  add(s.language,'audio')
-  ;[response,response.data,file,file.data,file.ffmpeg_info].forEach(function(x){
-    collect(x)
-    if(!x) return
-    ;[x.sources,x.qualities,x.streams,x.external_sources,x.externalSources,x.hls,Array.isArray(x)?x:null].forEach(function(arr){
-      if(!Array.isArray(arr)) return
-      arr.forEach(function(v){
-        if(!v) return
-        var url=String(v.url || v.file || v.src || v.play_url || v.stream_url || '').replace(/&amp;/g,'&')
-        if(url && (url===s.url || url===s.parentUrl)) collect(v)
-      })
-    })
-  })
-  if(links.length) row.subtitles=links
-  if(audio.length) row.audioTracks=audio
-  if(subs.length) row.subtitleLanguages=subs
-}
-
-var boxSubCache=new Map()
-async function boxExternal(imdb,tv,season,episode) {
-  if(!/^tt\d+$/.test(imdb)) return []
-  var key=tv?'series/'+imdb+':'+Number(season)+':'+Number(episode):'movie/'+imdb
-  var cached=boxSubCache.get(key)
-  if(cached && cached.until>Date.now()) return cached.rows
-  var timer
-  try {
-    var request=fetch('https://opensubtitles-v3.strem.io/subtitles/'+key+'.json',{headers:{Accept:'application/json'}})
-      .then(function(r){return r.ok?r.json():null})
-    var data=typeof setTimeout==='function'?await Promise.race([request,new Promise(function(done){
-      timer=setTimeout(function(){done(null)},1100)
-    })]):await request
-    if(!data || !Array.isArray(data.subtitles)) return []
-    var rows=[], seen=new Set()
-    data.subtitles.forEach(function(t){
-      if(!t || !/^https:\/\/[a-z0-9.-]+\//i.test(t.url) || seen.has(t.url)) return
-      seen.add(t.url)
-      var lang=String(t.lang || 'und').toLowerCase()
-      rows.push({url:t.url,language:lang,name:'OpenSubtitles • '+lang.toUpperCase()+' #'+(rows.length+1)})
-    })
-    if(boxSubCache.size>=24) boxSubCache.clear()
-    if(rows.length) boxSubCache.set(key,{rows:rows,until:Date.now()+300000})
-    return rows
-  } catch (_) {return []}
-  finally {if(timer && typeof clearTimeout==='function') clearTimeout(timer)}
-}
-
-async function boxDisplay(rows,info,id,tv,season,episode) {
-  if(!rows.length) return rows
-  info=info || {}
-  var meta=info.data || {}
-  var imdb=tv && String(id)==='253376'?'tt32267726':
-    info.imdb_id || info.imdbId || info.imdb || meta.imdb_id || meta.imdbId || meta.imdb
-  var external=await boxExternal(imdb,tv,season,episode)
-  rows.forEach(function(row){
-    var q=row.quality || 'Auto'
-    var badge=q==='2160p'?'❄️ 4K':q==='1080p'?'🧊 1080p':'🐧 '+q
-    var lines=row.title.split('\n')
-    var title=lines[0].replace(/^🎬\s*/,'')
-    if(tv) title=title.replace(/\s+S\d+E\d+(?= (?:\(\d{4}\) )?• S\d+E\d+$)/i,'')
-    var specs=lines.find(function(x){return x.indexOf('🎞️')===0}) || '🎞️ '+q
-    var body=[(tv?'📡 ':'🍿 ')+title,'🧊 '+q+(row.size?' • '+row.size:'')]
-    var facts=specs.slice('🎞️ '.length).split(' • ').filter(function(fact){return fact && fact!==q})
-    if(facts.length) body.push('🎞️ '+facts.join(' • '))
-    if(external.length){
-      var known=new Set((row.subtitles || []).map(function(t){return t.url}))
-      row.subtitles=(row.subtitles || []).concat(external.filter(function(t){return !known.has(t.url)}))
-    }
-    row.name='🐧 BoxyTV '+badge+' • FebBox'
-    row.title=row.description=body.join('\n')
-    row.audioLanguage=row.language || ''
-    // Nuvio joins these fields with bullets. Keep the line breaks in one field.
-    row.resolution=q
-    row.fileSize=row.size
-    row.quality=row.title
-    row.size=row.language=''
-  })
-  return rows
-}
