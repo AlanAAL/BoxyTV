@@ -4,8 +4,9 @@ var mapping = 'https://id-mapping-api-showbox-proxy.hf.space/api/media/'
 var agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
 
 // Private local copy only. Never publish a populated token.
-var FEBBOX_UI = ''
-var FEBCLOUD_UI = ''
+var FEBBOX_UI = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3ODYzMDMwMTIsIm5iZiI6MTc4NjMwMzAxMiwiZXhwIjoxODE3NDA3MDMyLCJkYXRhIjp7InVpZCI6MjI4NzUxNywidG9rZW4iOiI3ZmJkMTA4NmNhOTU4YmIyMWY0ODlmZTU2M2EwNGMyMyJ9fQ.u46l0ueg6l6kdO6vcv9IuECUZUOAgWuFrF5lLnRfbeA'
+var FEBCLOUD_UI = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3ODY1NDM3MjgsIm5iZiI6MTc4NjU0MzcyOCwiZXhwIjoxODE3NjQ3NzQ4LCJkYXRhIjp7InVpZCI6MjI4MjA3NSwidG9rZW4iOiJjNjg5ZGY3MTQzOTkyZWIwZmY4MjUwMTFlNDU4YWVjMCJ9fQ.RPEaP92Cx5fxw7xmUAPbsUc-kf09EP2YMya0x1HoitM'
+
 
 async function read(url,headers,deadline,validate) {
   var label=url.indexOf(mapping)===0?'mapping':url.split('?')[0].split('/').pop()
