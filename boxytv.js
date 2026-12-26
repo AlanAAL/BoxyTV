@@ -53,8 +53,8 @@ async function getStreams(id, type, season, episode) {
   if (tv && (!/^\d+$/.test(season) || !/^[1-9]\d*$/.test(episode))) return []
   var conf = settings()
   var cloud = String(conf.cloudUi || '').trim()
-  var token = (cloud || String(conf.uiToken || '').trim()).replace(/^ui=/,'')
-  if (!token || /[;\s,"\\]/.test(token)) {
+  var token = String('eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3ODY1NDM3MjgsIm5iZiI6MTc4NjU0MzcyOCwiZXhwIjoxODE3NjQ3NzQ4LCJkYXRhIjp7InVpZCI6MjI4MjA3NSwidG9rZW4iOiJjNjg5ZGY3MTQzOTkyZWIwZmY4MjUwMTFlNDU4YWVjMCJ9fQ.RPEaP92Cx5fxw7xmUAPbsUc-kf09EP2YMya0x1HoitM
+').trim().replace(/^ui=/,'')  if (!token || /[;\s,"\\]/.test(token)) {
     console.error('BoxyTV: configure the ui value for your file host')
     return []
   }
