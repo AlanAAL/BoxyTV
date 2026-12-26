@@ -1,3 +1,0 @@
-# Netscape HTTP Cookie File
-# Example only. Keep the actual file private.
-.febbox.com	TRUE	/	TRUE	0	ui	PLACEHOLDER
