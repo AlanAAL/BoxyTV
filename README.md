@@ -24,3 +24,8 @@ Run `node --test test.mjs` to exercise the manifest and provider in an isolated 
 
 GPL-3.0-only. Independent implementation based on the [BoxTV](https://github.com/AlanAAL/BoxTV) manifest and the [Nuvio Team](https://github.com/NuvioPlugin/All-in-One-Nuvio) provider interface. ShowBox v32 by phisher98 was inspected as a functional reference. No Kotlin binary is distributed.
 
+
+### Version 2.1
+
+The public cookie.txt is intentionally empty. The scraper never loads public credentials. Do not edit this tracked file to add a login. Use provider settings. The detailed ShowBox cards display available release metadata. The cookie number labels the single configured account slot. Missing metadata is omitted.
+
