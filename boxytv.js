@@ -1,11 +1,11 @@
-// BoxyTV 2.9.3 | GPL-3.0-only
+// BoxyTV 2.9.4 | GPL-3.0-only
 // Standalone Nuvio scraper. No filesystem or local service.
 var mapping = 'https://id-mapping-api-showbox-proxy.hf.space/api/media/'
 var agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
 
 // Private local copy only. Never publish a populated token.
-var FEBBOX_UI = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3ODYzMDMwMTIsIm5iZiI6MTc4NjMwMzAxMiwiZXhwIjoxODE3NDA3MDMyLCJkYXRhIjp7InVpZCI6MjI4NzUxNywidG9rZW4iOiI3ZmJkMTA4NmNhOTU4YmIyMWY0ODlmZTU2M2EwNGMyMyJ9fQ.u46l0ueg6l6kdO6vcv9IuECUZUOAgWuFrF5lLnRfbeA'
-var FEBCLOUD_UI = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3ODY1NDM3MjgsIm5iZiI6MTc4NjU0MzcyOCwiZXhwIjoxODE3NjQ3NzQ4LCJkYXRhIjp7InVpZCI6MjI4MjA3NSwidG9rZW4iOiJjNjg5ZGY3MTQzOTkyZWIwZmY4MjUwMTFlNDU4YWVjMCJ9fQ.RPEaP92Cx5fxw7xmUAPbsUc-kf09EP2YMya0x1HoitM'
+var FEBBOX_UI = ''
+var FEBCLOUD_UI = ''
 
 async function read(url,headers,deadline,validate) {
   var label=url.indexOf(mapping)===0?'mapping':url.split('?')[0].split('/').pop()
@@ -27,7 +27,7 @@ async function read(url,headers,deadline,validate) {
         timer=setTimeout(function(){
           reject(new Error('timeout'))
           if(ctrl) ctrl.abort()
-        },Math.min(remaining,attempt?2200:3500))
+        },Math.min(remaining,attempt?4000:20000))
       })]):await request
       if(!data || (validate && !validate(data))) throw new Error('Empty response')
       if(Date.now()-start>1000) console.warn('BoxyTV: '+label+' took '+(Date.now()-start)+'ms')
@@ -244,14 +244,17 @@ async function getStreams(id, type, season, episode) {
   if (!/^\d+$/.test(id) || !/^(movie|tv)$/.test(type)) return []
   var tv = type === 'tv'
   if (tv && (!/^\d+$/.test(season) || !/^[1-9]\d*$/.test(episode))) return []
-  var useBox=FEBBOX_UI && !FEBCLOUD_UI
-  var token = (useBox ? FEBBOX_UI : FEBCLOUD_UI).trim().replace(/^ui=/,'')
+  var settings=typeof SCRAPER_SETTINGS==='object' && SCRAPER_SETTINGS || {}
+  var cloud=String(settings.febcloud_ui || FEBCLOUD_UI).trim()
+  var box=String(settings.febbox_ui || FEBBOX_UI).trim()
+  var useBox=box && !cloud
+  var token=(useBox ? box : cloud).replace(/^ui=/,'')
   if (token && /[;\s,"\\]/.test(token)) return []
   var host = useBox ? 'https://www.febbox.com' : 'https://www.febcloud.com'
   var headers = {'User-Agent':agent, Referer:host+'/', 'Accept-Language':'en'}
   var results = []
   var seen = {}
-  var deadline=Date.now()+10000
+  var deadline=Date.now()+30000
   var stage = 'ShowBox mapping'
   try {
     var path = type+'/'+id+(tv ? '/'+season+'/'+episode : '')
@@ -361,7 +364,14 @@ async function getStreams(id, type, season, episode) {
   if (!results.length) console.error('BoxyTV: no playable sources at '+stage+'. Check your host and sign-in.')
   return boxDisplay(results,info,id,tv,season,episode).catch(function(){return results})
 }
-module.exports = {getStreams:getStreams}
+function onSettings(){
+  return [
+    {type:'info',description:'Use one provider. Settings may be visible and stored as plain text. FebCloud takes priority.'},
+    {type:'text',key:'febcloud_ui',label:'FebCloud UI',placeholder:'Private FebCloud UI value',defaultValue:''},
+    {type:'text',key:'febbox_ui',label:'FebBox UI',placeholder:'Private FebBox UI value',defaultValue:''}
+  ]
+}
+module.exports = {getStreams:getStreams,onSettings:onSettings}
 
 // Enrich existing streams without fetching additional resources.
 function boxMedia(lines,master,variants,base) {
