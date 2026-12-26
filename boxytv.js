@@ -519,7 +519,7 @@ async function boxDisplay(rows,info,id,tv,season,episode) {
     row.name='🐧 BoxyTV '+badge+' • FebBox'
     row.title=row.description=body.join('\n')
     row.audioLanguage=row.language || ''
-    row.language=body.filter(function(line){return line.indexOf('💾')!==0}).join('\n')
+    if(!tv){row.resolution=q; row.quality=body.shift()+' • '+q; body[0]=specs.replace('🎞️ '+q+' • ','🎞️ ')} row.language=body.filter(function(line){return line.indexOf('💾')!==0}).join('\n')
   })
   return rows
 }
