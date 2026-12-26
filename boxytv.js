@@ -312,7 +312,7 @@ async function getStreams(id, type, season, episode) {
           try {
             var row=streamCard(s,f,info,tv,season,episode)
             row.headers.Referer=host+'/'
-            try { boxTracks(row,s,f,data) } catch (_) {} results.push(row)
+            try { boxTracks(row,s,f,data) } catch (_) {} try { boxCaption(row) } catch (_) {} results.push(row)
             seen[s.url]=true
           } catch (_) { console.warn('BoxyTV: skipped malformed stream metadata') }
         })
@@ -434,4 +434,20 @@ function boxTracks(row,s,file,response) {
     lines.splice(2,0,extra.join('\n'))
     row.description=row.title=lines.join('\n')
   }
+}
+
+
+// Some Nuvio layouts display only name, quality and size.
+function boxCaption(row) {
+  var parts=['📺 BoxyTV'+(row.quality?' '+row.quality:'')]
+  var facts=[]
+  String(row.description || '').split('\n').forEach(function(line){
+    if(line.indexOf('🎧 Audio: ')===0 || line.indexOf('💬 Subs: ')===0){
+      parts.push(line.replace('Audio: ','').replace('Subs: ','').split(' • ').join(' '))
+    }
+    if(line.indexOf('🎞️ ')===0){
+      facts=line.slice('🎞️ '.length).split(' • ').filter(function(v){return v && v!==row.quality})
+    }
+  })
+  row.name=parts.concat(facts).join(' • ')
 }
