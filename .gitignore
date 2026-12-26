@@ -5,3 +5,5 @@ library.json
 *.log
 node_modules/
 private/
+
+[Cc]ookie.txt

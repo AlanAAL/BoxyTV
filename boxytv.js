@@ -1,41 +1,25 @@
-// BoxyTV 2.2.0 | GPL-3.0-only
+// BoxyTV 2.1.0 | GPL-3.0-only
 // Standalone Nuvio scraper. No filesystem or local service.
 var mapping = 'https://id-mapping-api-showbox-proxy.hf.space/api/media/'
 var agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
 
-// The endpoint must restrict access to the owner's network and disable shared caching.
-async function privateLogin() {
-  var endpoint = 'https://raw.githubusercontent.com/AlanAAL/BoxTV/refs/heads/main/cookie.txt'
-  try {
-    var r = await fetch(endpoint, {method:'GET', credentials:'omit', redirect:'error',
-      cache:'no-store', headers:{Accept:'text/plain','Cache-Control':'no-store'}})
-    if (!r.ok || r.redirected || (r.url && r.url!==endpoint)) throw new Error()
-    var body = (await r.text()).replace(/^\uFEFF/,'')
-    if (!body || body.length>65536 || /^\s*</.test(body)) throw new Error()
-    // A single bare value is the owner's FebBox ui token.
-    var raw = body.trim()
-    if (/^[A-Za-z0-9._~+\/%-]{16,8192}={0,2}$/.test(raw)) {
-      return {host:'https://www.febbox.com',value:raw}
-    }
-    var rows = body.split(/\r?\n/)
-    for (var i=0; i<rows.length; i++) {
-      var row = rows[i].replace(/^#HttpOnly_/,'').split('\t')
-      if (row.length!==7 || row[5]!=='ui') continue
-      var domain = row[0].toLowerCase().replace(/^\./,'')
-      if (!/^(www\.)?feb(box|cloud)\.com$/.test(domain)) continue
-      if (domain.indexOf('www.')!==0 && row[1]!=='TRUE') continue
-      if (!['/','/console','/console/','/console/video_quality_list'].includes(row[2])) continue
-      if (!/^\d+$/.test(row[4]) || (+row[4] && +row[4]<=Date.now()/1000)) continue
-      if (!/^[\x21-\x7e]+$/.test(row[6]) || /[;",\\]/.test(row[6]) || row[6]==='PLACEHOLDER') continue
-      return {host:'https://www.'+domain.replace(/^www\./,''),value:row[6]}
-    }
-    console.warn('BoxyTV: expected a raw FebBox token or a Netscape ui entry')
-  } catch (_) { console.warn('BoxyTV: private cookie file unavailable') }
-  return null
+async function onSettings() {
+  return [
+    {type:'header', label:'BoxyTV | Sign in to your file host'},
+    {type:'text', key:'cloudUi', label:'FebCloud ui', isPassword:true, placeholder:'www.febcloud.com', description:'Use only a session issued by FebCloud.'},
+    {type:'text', key:'uiToken', label:'FebBox ui', isPassword:true, placeholder:'www.febbox.com', description:'For accounts using FebBox directly. Leave blank if using FebCloud.'}
+  ]
+}
+
+function settings() {
+  if (typeof SCRAPER_SETTINGS !== 'undefined' && SCRAPER_SETTINGS) return SCRAPER_SETTINGS
+  if (typeof global !== 'undefined' && global.SCRAPER_SETTINGS) return global.SCRAPER_SETTINGS
+  if (typeof window !== 'undefined' && window.SCRAPER_SETTINGS) return window.SCRAPER_SETTINGS
+  return {}
 }
 
 async function read(url, headers) {
-  var r = await fetch(url, {credentials:'omit', headers:headers || {}, redirect:'error'})
+  var r = await fetch(url, {headers:headers || {}, redirect:'error'})
   if (!r.ok || r.redirected) throw new Error('Upstream request rejected')
   return r.json()
 }
@@ -80,8 +64,8 @@ function card(file, size, quality, source, meta, season, episode) {
   if (format) facts.push('📦 '+format[1].toUpperCase())
   lines.push(facts.join(' | '))
   if (sound) lines.push('🔊 '+sound[0].replace(/^atmos$/i,'Atmos'))
-  lines.push('📥 '+(origin ? origin[0].replace(/^web[- .]?dl$/i,'WEB-DL') : source))
-  return {name:(/^ShowBox V/.test(source)?source:'ShowBox')+' | '+label,body:lines.join('\n')}
+  lines.push('📥 '+(origin ? origin[0].replace(/^web[- .]?dl$/i,'WEB-DL') : source)+' | 🍪 Cookie #1')
+  return {name:(/^ShowBox V/.test(source)?source:'ShowBox')+' | '+label+' | Cookie 1',body:lines.join('\n')}
 }
 
 async function getStreams(id, type, season, episode) {
@@ -89,8 +73,11 @@ async function getStreams(id, type, season, episode) {
   if (!/^\d+$/.test(id) || !/^(movie|tv)$/.test(type)) return []
   var tv = type === 'tv'
   if (tv && (!/^\d+$/.test(season) || !/^[1-9]\d*$/.test(episode))) return []
-  var login = await privateLogin()
-  var host = login ? login.host : 'https://www.febcloud.com'
+  var conf = settings()
+  var cloud = String(conf.cloudUi || '').trim()
+  var token = (cloud || String(conf.uiToken || '').trim()).replace(/^ui=/,'')
+  if (/[;\s,"\\]/.test(token)) token = ''
+  var host = cloud ? 'https://www.febcloud.com' : 'https://www.febbox.com'
   var headers = {'User-Agent':agent, Referer:host+'/', 'Accept-Language':'en'}
   var results = []
   var seen = {}
@@ -107,7 +94,7 @@ async function getStreams(id, type, season, episode) {
     if (ua && /^[\x20-\x7e]{1,512}$/.test(ua)) playback['User-Agent'] = ua
     var direct = /\.(mp4|mkv|m3u8|webm|mov|m4v|avi|ts|mpd)(?:[?#]|$)/i.test(url.split(/[?#]/)[0])
     try {
-      var check = await fetch(url,{method:'HEAD',credentials:'omit',headers:playback,redirect:'follow'})
+      var check = await fetch(url,{method:'HEAD',headers:playback,redirect:'follow'})
       var mime = check.headers && typeof check.headers.get==='function' ? check.headers.get('content-type') :
         check.headers && (check.headers['content-type'] || check.headers['Content-Type'])
       if (!check.ok) {
@@ -143,7 +130,8 @@ async function getStreams(id, type, season, episode) {
         })
       })
     })
-    stage = 'ShowBox ID'
+    stage = 'file host login'
+    if (!token) throw new Error()
     var mid = info.mid || info.id || (info.data && (info.data.mid || info.data.id))
     if (!/^\d+$/.test(mid)) throw new Error()
     stage = 'share lookup'
@@ -166,18 +154,17 @@ async function getStreams(id, type, season, episode) {
       return !Number(f.is_dir) && /\.(mp4|mkv|m4v|mov|webm|avi|ts|m3u8|mpd)$/i.test(f.file_name)
     }).map(async function(f) {
       try {
-        var qualityHeaders = {'User-Agent':agent, Referer:host+'/', 'X-Requested-With':'XMLHttpRequest'}
-        if (login) qualityHeaders.Cookie = 'ui='+login.value
-        var data = await read(host+'/console/video_quality_list?fid='+encodeURIComponent(f.fid)+'&share_key='+key[1],qualityHeaders)
+        var data = await read(host+'/console/video_quality_list?fid='+encodeURIComponent(f.fid)+'&share_key='+key[1],
+          {'User-Agent':agent, Referer:host+'/', Cookie:'ui='+token, 'X-Requested-With':'XMLHttpRequest'})
         await Promise.all(candidates(data).map(function(s) {
-            return add(s,f.file_name,f.file_size,host==='https://www.febbox.com'?'FebBox':'FebCloud')
+          return add(s,f.file_name,f.file_size,cloud?'FebCloud':'FebBox')
         }))
       } catch (_) {}
     }))
   } catch (_) {}
   await Promise.all(api)
-  if (!results.length) console.error('BoxyTV: no playable sources at '+stage)
+  if (!results.length) console.error('BoxyTV: no playable sources at '+stage+'. Check your host and sign-in.')
   return results
 }
-module.exports = {getStreams:getStreams}
+module.exports = {getStreams:getStreams, onSettings:onSettings}
 

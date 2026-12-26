@@ -1,15 +1,26 @@
-# BoxyTV 2.4.0
+# BoxyTV 2
 
-Add or refresh this provider in Nuvio.
+Standalone ShowBox scraper for Nuvio. No local server, file access, Node installation or library list is required for playback.
 
+## Install
+
+Add this repository in Nuvio's provider settings. Refresh the repository if you previously installed version 1. Check that BoxyTV shows version 2.1.0.
+
+```text
 https://raw.githubusercontent.com/AlanAAL/BoxyTV/main/manifest.json
+```
 
-The active scraper is boxytv-24.js. It runs directly in Nuvio without a local service or provider settings. Use only for authorized content. Older scripts in the repository are obsolete.
+Open BoxyTV settings and fill in the masked ui field for the site that issued your login. Use FebCloud if your account is on www.febcloud.com. Use FebBox only if www.febbox.com serves your account directly. Leave the other field empty. Never transfer a session between sites. Use only a trusted Nuvio installation. Masking does not guarantee encrypted storage. Do not post credentials in GitHub, logs or support messages.
 
-Nuvio supplies the TMDB ID, season and episode. The provider combines version links returned by the public ShowBox mapping service with FebBox share files and quality variants. It accepts both the original HTML quality list and JSON source arrays. The player opens the chosen media URL. No video is prefetched during lookup.
+Search in Nuvio and select an authorized movie or episode. Nuvio supplies the TMDB ID. The scraper sends the ID and episode numbers to the upstream ShowBox mapping service, collects every returned versions[].links entry, lists the corresponding share, requests video qualities from your selected host and checks media response headers. Player requests receive the referer, range and user agent. No session value is included in mapping URLs or playback headers.
 
-Login requires access to the owner's restricted HTTPS endpoint. The public mapping service receives the title and episode identifiers without a session token. Public metadata requests follow redirects. Authenticated requests stay on the issuing host. If the service requires another site's login or the endpoint is inaccessible, some or all results may be unavailable. Never put credentials in this repository. The endpoint must enforce its own access controls and prevent shared caching.
+The mapping service receives no cookie and may return zero versions. File-host qualities are resolved independently when a ShowBox ID is available. Identical final URLs appear once. Direct media filenames are retained when HEAD is unsupported, so some candidates can still fail during playback.
 
-### Credits
+If no streams appear, check the provider version, login domain and session validity. Mapping timeouts, unavailable files, blocked HEAD requests and host restrictions can prevent playback. Tests use simulated sources. Live authenticated playback remains unverified.
 
-Derived from [BoxTV](https://github.com/AlanAAL/BoxTV) and [Nuvio Team ShowBox](https://github.com/NuvioPlugin/All-in-One-Nuvio). GPL-3.0-only, see LICENSE. Modified December 2026 for independent login, host-scoped redirects, metadata lookup, additional sources and duplicate removal. This version has not been tested on Google TV.
+## Development
+
+Run `node --test test.mjs` to exercise the manifest and provider in an isolated JavaScript context. No build step. Version 1 helper files are obsolete and should not be run.
+
+GPL-3.0-only. Independent implementation based on the [BoxTV](https://github.com/AlanAAL/BoxTV) manifest and the [Nuvio Team](https://github.com/NuvioPlugin/All-in-One-Nuvio) provider interface. ShowBox v32 by phisher98 was inspected as a functional reference. No Kotlin binary is distributed.
+

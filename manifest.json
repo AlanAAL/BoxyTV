@@ -1,30 +1,24 @@
 {
   "name": "BoxyTV",
-  "version": "2.4.0",
+  "version": "2.1.0",
   "scrapers": [
     {
       "id": "boxytv",
       "name": "BoxyTV",
-      "description": "ShowBox movies and TV episodes with multiple video qualities",
-      "version": "2.4.0",
+      "description": "ShowBox movies and episodes via FebBox or FebCloud",
+      "version": "2.1.0",
       "author": "AlanAAL",
       "supportedTypes": [
         "movie",
         "tv"
       ],
-      "filename": "boxytv-24.js",
+      "filename": "boxytv.js",
       "enabled": true,
-      "hasSettings": false,
+      "hasSettings": true,
       "formats": [
         "mp4",
         "mkv",
-        "m3u8",
-        "webm",
-        "mov",
-        "m4v",
-        "avi",
-        "ts",
-        "mpd"
+        "m3u8", "webm", "mov", "m4v", "avi", "ts", "mpd"
       ],
       "contentLanguage": [
         "en"
@@ -32,3 +26,4 @@
     }
   ]
 }
+
