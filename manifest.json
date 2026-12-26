@@ -1,12 +1,12 @@
 {
   "name": "BoxyTV",
-  "version": "2.1.0",
+  "version": "2.0.0",
   "scrapers": [
     {
       "id": "boxytv",
       "name": "BoxyTV",
       "description": "ShowBox movies and episodes via FebBox or FebCloud",
-      "version": "2.1.0",
+      "version": "2.0.0",
       "author": "AlanAAL",
       "supportedTypes": [
         "movie",
@@ -18,7 +18,7 @@
       "formats": [
         "mp4",
         "mkv",
-        "m3u8", "webm", "mov", "m4v", "avi", "ts", "mpd"
+        "m3u8"
       ],
       "contentLanguage": [
         "en"
@@ -26,4 +26,3 @@
     }
   ]
 }
-
