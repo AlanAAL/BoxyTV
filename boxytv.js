@@ -3,20 +3,8 @@
 var mapping = 'https://id-mapping-api-showbox-proxy.hf.space/api/media/'
 var agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
 
-async function onSettings() {
-  return [
-    {type:'header', label:'BoxyTV | Sign in to your file host'},
-    {type:'text', key:'cloudUi', label:'FebCloud ui', isPassword:true, placeholder:'www.febcloud.com', description:'Use only a session issued by FebCloud.'},
-    {type:'text', key:'uiToken', label:'FebBox ui', isPassword:true, placeholder:'www.febbox.com', description:'For accounts using FebBox directly. Leave blank if using FebCloud.'}
-  ]
-}
-
-function settings() {
-  if (typeof SCRAPER_SETTINGS !== 'undefined' && SCRAPER_SETTINGS) return SCRAPER_SETTINGS
-  if (typeof global !== 'undefined' && global.SCRAPER_SETTINGS) return global.SCRAPER_SETTINGS
-  if (typeof window !== 'undefined' && window.SCRAPER_SETTINGS) return window.SCRAPER_SETTINGS
-  return {}
-}
+// Private local copy only. Never publish a populated token.
+var FEBBOX_UI = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3ODY1NDM3MjgsIm5iZiI6MTc4NjU0MzcyOCwiZXhwIjoxODE3NjQ3NzQ4LCJkYXRhIjp7InVpZCI6MjI4MjA3NSwidG9rZW4iOiJjNjg5ZGY3MTQzOTkyZWIwZmY4MjUwMTFlNDU4YWVjMCJ9fQ.RPEaP92Cx5fxw7xmUAPbsUc-kf09EP2YMya0x1HoitM'
 
 async function read(url, headers) {
   var r = await fetch(url, {headers:headers || {}, redirect:'error'})
@@ -51,14 +39,12 @@ async function getStreams(id, type, season, episode) {
   if (!/^\d+$/.test(id) || !/^(movie|tv)$/.test(type)) return []
   var tv = type === 'tv'
   if (tv && (!/^\d+$/.test(season) || !/^[1-9]\d*$/.test(episode))) return []
-  var conf = settings()
-  var cloud = String(conf.cloudUi || '').trim()
-  var token = String('eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3ODY1NDM3MjgsIm5iZiI6MTc4NjU0MzcyOCwiZXhwIjoxODE3NjQ3NzQ4LCJkYXRhIjp7InVpZCI6MjI4MjA3NSwidG9rZW4iOiJjNjg5ZGY3MTQzOTkyZWIwZmY4MjUwMTFlNDU4YWVjMCJ9fQ.RPEaP92Cx5fxw7xmUAPbsUc-kf09EP2YMya0x1HoitM
-').trim().replace(/^ui=/,'')  if (!token || /[;\s,"\\]/.test(token)) {
-    console.error('BoxyTV: configure the ui value for your file host')
+  var token = FEBBOX_UI.trim().replace(/^ui=/,'')
+  if (!token || /[;\s,"\\]/.test(token)) {
+    console.error('BoxyTV: set FEBBOX_UI in the private local script')
     return []
   }
-  var host = cloud ? 'https://www.febcloud.com' : 'https://www.febbox.com'
+  var host = 'https://www.febbox.com'
   var headers = {'User-Agent':agent, Referer:host+'/', 'Accept-Language':'en'}
   var results = []
   var seen = {}
@@ -112,4 +98,5 @@ async function getStreams(id, type, season, episode) {
   if (!results.length) console.error('BoxyTV: no playable sources at '+stage+'. Check your host and sign-in.')
   return results
 }
-module.exports = {getStreams:getStreams, onSettings:onSettings}
+module.exports = {getStreams:getStreams}
+
