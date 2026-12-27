@@ -517,9 +517,9 @@ async function boxDisplay(rows,info,id,tv,season,episode) {
     var body=[(tv?'📡 ':'🍿 ')+title,'🧊 '+q+(row.size?' • '+row.size:'')]
     var facts=specs.slice('🎞️ '.length).split(' • ').filter(function(fact){return fact && fact!==q})
     if(facts.length) body.push('🎞️ '+facts.join(' - '))
-   // if(external.length){
-    //  var known=new Set((row.subtitles || []).map(function(t){return t.url}))
-   //   row.subtitles=(row.subtitles || []).concat(external.filter(function(t){return !known.has(t.url)}))
+    if(external.length){
+      var known=new Set((row.subtitles || []).map(function(t){return t.url}))
+      row.subtitles=(row.subtitles || []).concat(external.filter(function(t){return !known.has(t.url)}))
     }
     //row.name='🐧 BoxyTV '+badge+' • FebBox'
     row.title=row.description=body.join('\n')
