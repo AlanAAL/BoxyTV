@@ -605,5 +605,3 @@ async function boxDisplay(rows, info, id, tv, season, episode) {
 
   return rows;
 }
-  return rows
-}
