@@ -528,7 +528,7 @@ async function boxDisplay(rows,info,id,tv,season,episode) {
     row.resolution=q
     row.fileSize=row.size
     row.quality=row.title
-    row.size=row.language=''
+    //row.size=row.language=''
   })
   return rows
 }
