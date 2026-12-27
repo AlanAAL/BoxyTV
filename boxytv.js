@@ -521,14 +521,14 @@ async function boxDisplay(rows,info,id,tv,season,episode) {
       var known=new Set((row.subtitles || []).map(function(t){return t.url}))
       row.subtitles=(row.subtitles || []).concat(external.filter(function(t){return !known.has(t.url)}))
     }
-    //row.name='🐧 BoxyTV '+badge+' • FebBox'
+    row.name='🐧 BoxyTV '+badge+' • FebBox'
     row.title=row.description=body.join('\n')
-    //row.audioLanguage=row.language || ''
+    row.audioLanguage=row.language || ''
     // Nuvio joins these fields with bullets. Keep the line breaks in one field.
     row.resolution=q
     row.fileSize=row.size
     row.quality=row.title
-    //row.size=row.language=''
+    row.size=row.language=''
   })
   return rows
 }
