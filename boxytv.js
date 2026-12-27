@@ -204,7 +204,7 @@ function streamCard(s,f,info,tv,season,episode) {
   var ep=tv?' • S'+String(season).padStart(2,'0')+'E'+String(episode).padStart(2,'0'):''
   var facts=[q,format.toUpperCase(),source,codec,audio,bps?'~'+(bps/1e6).toFixed(1)+' Mbps':''].filter(Boolean)
   var lines=['🎬 '+name+(year?' ('+year+')':'')+ep]
-  if (facts.length) lines.push('🎞️ '+facts.join(' • '))
+  if (facts.length) lines.push('🎞️ '+facts.join(' - '))
   lines.push('📡 Source: FebBox')
   if (size) lines.push('💾 '+size)
   var text=lines.join('\n')
