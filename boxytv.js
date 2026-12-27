@@ -601,7 +601,7 @@ async function boxDisplay(rows, info, id, tv, season, episode) {
     row.quality = row.title;
     row.size = '';
     row.language = '';
-  });
+  })
 
   return rows;
 }
