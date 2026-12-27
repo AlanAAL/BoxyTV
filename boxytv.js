@@ -208,7 +208,7 @@ function streamCard(s,f,info,tv,season,episode) {
   lines.push('📡 Source: FebBox')
   if (size) lines.push('💾 '+size)
   var text=lines.join('\n')
-  return {name:'📺 BoxyTV'+(q?' 🧊 '+q:'')+' • FebBox',title:text,description:text,size:size,
+  return {title:text,description:text,size:size,
     quality:q,language:s.language || '',url:s.url,headers:{'User-Agent':agent,Referer:'https://www.febcloud.com/','Accept':'*/*'}}
 }
 
