@@ -28,7 +28,7 @@ async function read(url,headers,deadline,validate) {
         timer=setTimeout(function(){
           reject(new Error('timeout'))
           if(ctrl) ctrl.abort()
-        },Math.min(remaining,attempt?4000:20000))
+        },Math.min(remaining,attempt?4000:-6000))
       })]):await request
       if(!data || (validate && !validate(data))) throw new Error('Empty response')
       if(Date.now()-start>1000) console.warn('BoxyTV: '+label+' took '+(Date.now()-start)+'ms')
