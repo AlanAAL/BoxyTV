@@ -500,35 +500,110 @@ async function boxExternal(imdb,tv,season,episode) {
   finally {if(timer && typeof clearTimeout==='function') clearTimeout(timer)}
 }
 
-async function boxDisplay(rows,info,id,tv,season,episode) {
-  if(!rows.length) return rows
-  info=info || {}
-  var meta=info.data || {}
-  var imdb=tv && String(id)==='253376'?'tt32267726':
-    info.imdb_id || info.imdbId || info.imdb || meta.imdb_id || meta.imdbId || meta.imdb
-  var external=await boxExternal(imdb,tv,season,episode)
-  rows.forEach(function(row){
-    var q=row.quality || 'Auto'
-    var badge=q==='2160p'?'❄️ 4K':q==='1080p'?'🧊 1080p':'🐧 '+q
-    var lines=row.title.split('\n')
-    var title=lines[0].replace(/^🎬\s*/,'')
-    if(tv) title=title.replace(/\s+S\d+E\d+(?= (?:\(\d{4}\) )?• S\d+E\d+$)/i,'')
-    var specs=lines.find(function(x){return x.indexOf('🎞️')===0}) || '🎞️ '+q
-    var body=[(tv?'📡 ':'🍿 ')+title,'🧊 '+q+(row.size?' • '+row.size:'')]
-    var facts=specs.slice('🎞️ '.length).split(' • ').filter(function(fact){return fact && fact!==q})
-    if(facts.length) body.push('🎞️ '+facts.join(' • '))
-    if(external.length){
-      var known=new Set((row.subtitles || []).map(function(t){return t.url}))
-      row.subtitles=(row.subtitles || []).concat(external.filter(function(t){return !known.has(t.url)}))
+async function boxDisplay(rows, info, id, tv, season, episode) {
+  if (!rows.length) return rows;
+
+  info = info || {};
+  var meta = info.data || {};
+
+  var imdb = tv && String(id) === '253376'
+    ? 'tt32267726'
+    : info.imdb_id || info.imdbId || info.imdb ||
+      meta.imdb_id || meta.imdbId || meta.imdb;
+
+  var external = await boxExternal(imdb, tv, season, episode);
+
+  rows.forEach(function(row) {
+    var q = row.quality || 'Auto';
+    var lines = (row.title || '').split('\n');
+
+    // Movie or TV show title
+    var title = lines[0]
+      .replace(/^🎬\s*/, '')
+      .replace(/\s*•\s*S\d+E\d+/gi, '')
+      .replace(/\s+S\d+E\d+/gi, '')
+      .trim();
+
+    // Extract year
+    var yearMatch = title.match(/\s*\((\d{4})\)$/);
+    var year = yearMatch ? yearMatch[1] : '';
+
+    if (yearMatch) {
+      title = title.replace(yearMatch[0], '').trim();
     }
-    row.name='🐧 BoxyTV '+badge+' • FebBox'
-    row.title=row.description=body.join('\n')
-    row.audioLanguage=row.language || ''
-    // Nuvio joins these fields with bullets. Keep the line breaks in one field.
-    row.resolution=q
-    row.fileSize=row.size
-    row.quality=row.title
-    row.size=row.language=''
-  })
+
+    // Add season and episode
+    if (tv) {
+      title += ' S' + String(season).padStart(2, '0') +
+               'E' + String(episode).padStart(2, '0');
+    }
+
+    if (year) {
+      title += ' (' + year + ')';
+    }
+
+    // Quality and file size
+    var qualityLine = '📺 ' + q;
+
+    if (row.size) {
+      qualityLine += ' - ' + row.size;
+    }
+
+    // Technical specifications
+    var specs = lines.find(function(line) {
+      return line.indexOf('🎞️') === 0;
+    }) || '';
+
+    var facts = specs
+      .replace(/^🎞️\s*/, '')
+      .split(' • ')
+      .map(function(fact) {
+        return fact.trim();
+      })
+      .filter(function(fact) {
+        return fact && fact !== q;
+      });
+
+    // Remove duplicate specifications
+    facts = Array.from(new Set(facts));
+
+    // Final three-line display
+    var body = [
+      '🍿 ' + title,
+      qualityLine
+    ];
+
+    if (facts.length) {
+      body.push('🎞️ ' + facts.join(' - '));
+    }
+
+    // Preserve external subtitles
+    if (external.length) {
+      var known = new Set(
+        (row.subtitles || []).map(function(t) {
+          return t.url;
+        })
+      );
+
+      row.subtitles = (row.subtitles || []).concat(
+        external.filter(function(t) {
+          return !known.has(t.url);
+        })
+      );
+    }
+
+    // Final Nuvio display fields
+    row.name = '';
+    row.title = row.description = body.join('\n');
+    row.audioLanguage = row.language || '';
+    row.resolution = q;
+    row.fileSize = row.size;
+    row.quality = row.title;
+    row.size = '';
+    row.language = '';
+  });
+
+  return rows;
+}
   return rows
 }
